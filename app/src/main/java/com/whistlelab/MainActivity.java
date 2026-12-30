@@ -23,9 +23,9 @@ public class MainActivity extends Activity {
  Spinner spinner(String[] values){Spinner s=new Spinner(this);ArrayAdapter<String>a=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,values){@Override public View getView(int p,View v,android.view.ViewGroup g){TextView t=(TextView)super.getView(p,v,g);t.setTextColor(fg);t.setPadding(dp(8),dp(12),dp(8),dp(12));return t;}};a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);return s;}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
  if(Build.VERSION.SDK_INT>=35)getWindow().getDecorView().setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets a=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(a.left,a.top,a.right,a.bottom);return i;});
- saved=getPreferences(0).getString("report","");count=getPreferences(0).getInt("count",0);
+ saved=getPreferences(0).getString("report","");count=getPreferences(0).getInt("count",0);if(b!=null&&b.getBoolean("exportPending")){pendingExport=fullReport();pendingZip=b.getBoolean("exportZip");}
  ScrollView sc=new ScrollView(this);sc.setBackgroundColor(bg);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(22),dp(20),dp(22),dp(28));sc.addView(l);setContentView(sc);
- l.addView(text("WHISTLE LAB V2",14,accent));l.addView(text("Acoustic test bench",28,fg));l.addView(text("One guided exercise per whistle. Follow the prompts and breathe during breaks.",14,muted));
+ l.addView(text("WHISTLE LAB V2.1",14,accent));l.addView(text("Acoustic test bench",28,fg));l.addView(text("One guided exercise per whistle. Follow the prompts and breathe during breaks.",14,muted));
  label(l,"Whistle serial ID");serial=new EditText(this);serial.setSingleLine(true);serial.setTextColor(fg);serial.setHintTextColor(muted);serial.setHint("V8, 2V1, 3V1…");l.addView(serial);
  label(l,"Intended note");note=spinner(notes);l.addView(note);label(l,"Breathing break");rest=spinner(new String[]{"3 seconds","5 seconds","8 seconds"});l.addView(rest);
  label(l,"Optional observations");comment=new EditText(this);comment.setTextColor(fg);comment.setHintTextColor(muted);comment.setHint("Hiss, ringing, tone quality…");l.addView(comment);
@@ -112,5 +112,39 @@ public class MainActivity extends Activity {
   }return b.toString();
  }
  List<Sample> filter(List<Sample> a,int p){List<Sample> out=new ArrayList<>();for(Sample z:a)if(z.phase==p)out.add(z);return out;}
- void showReport(){String out="WHISTLE LAB REPORT v2\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"\nMethod: continuous 48 kHz PCM, 8192-sample Hann FFT zero padded to 16384; broad 100–10000 Hz search, target only a diagnostic reference. All frames retained. Relative microphone spectrum only; pressure is prompted, not measured. Residual includes hiss and competing tones; widened exclusion reduces leakage. Older V1 entries may follow.\n"+saved;ScrollView sc=new ScrollView(this);TextView t=new TextView(this);t.setText(out);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(12),dp(16),dp(12));sc.addView(t);new AlertDialog.Builder(this).setTitle("Whistle test report").setView(sc).setNegativeButton("Close",null).setNeutralButton("Share",(d,w)->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,out);startActivity(Intent.createChooser(i,"Share report"));}).setPositiveButton("Copy",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Whistle report",out));Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();}).show();}
+ String reportHeader(){return "WHISTLE LAB REPORT v2.1\nDevice: "+Build.MANUFACTURER+" "+Build.MODEL+"\nMethod: V2 continuous 48 kHz PCM, 8192-sample Hann FFT, 171 ms frames; target is a reference, not a recording filter. Relative microphone spectrum only; effort is prompted, not measured. High dominant means >1.5 times target, not necessarily an independent mode. Older V1 entries retain their original method.\n";}
+ String fullReport(){return reportHeader()+saved;}
+ String pendingExport=null;boolean pendingZip=false;
+ void showReport(){String[] options={"Copy compact report (all whistles)","Copy compact report (one serial)","Copy full report (one serial)","Save full report (.txt)","Save diagnostics + WAVs (.zip)","Preview compact report"};
+ new AlertDialog.Builder(this).setTitle("Report / export").setItems(options,(d,w)->{switch(w){
+  case 0:copyReport(reportHeader()+ReportExport.compactAll(saved));break;
+  case 1:chooseSerial(false);break;
+  case 2:chooseSerial(true);break;
+  case 3:beginExport(false);break;
+  case 4:beginExport(true);break;
+  case 5:previewReport(reportHeader()+ReportExport.compactAll(saved));break;
+ }}).setNegativeButton("Close",null).show();}
+ void copyReport(String value){try{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Whistle report",value));Toast.makeText(this,"Copied "+value.length()+" characters",Toast.LENGTH_SHORT).show();}catch(Exception e){new AlertDialog.Builder(this).setTitle("Report too large to copy").setMessage("Use Save full report (.txt) instead.").setPositiveButton("OK",null).show();}}
+ void chooseSerial(boolean full){List<String> entries=ReportExport.entries(saved);Map<String,List<String>> groups=new LinkedHashMap<>();for(String entry:entries){String id=ReportExport.field(entry,"serial");groups.computeIfAbsent(id.toUpperCase(Locale.US),k->new ArrayList<>()).add(entry);}String[] ids=groups.keySet().toArray(new String[0]);if(ids.length==0){Toast.makeText(this,"No saved tests",Toast.LENGTH_SHORT).show();return;}
+ new AlertDialog.Builder(this).setTitle("Select whistle serial").setItems(ids,(d,w)->{StringBuilder b=new StringBuilder(reportHeader());for(String entry:groups.get(ids[w]))b.append(full?entry:ReportExport.compact(entry)).append('\n');previewReport(b.toString());}).setNegativeButton("Cancel",null).show();}
+ void previewReport(String out){ScrollView sc=new ScrollView(this);TextView t=new TextView(this);t.setText(out);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(12),dp(16),dp(12));sc.addView(t);new AlertDialog.Builder(this).setTitle("Whistle report").setView(sc).setNegativeButton("Close",null).setPositiveButton("Copy",(d,w)->copyReport(out)).show();}
+ void beginExport(boolean zip){pendingExport=fullReport();pendingZip=zip;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(zip?"application/zip":"text/plain");i.putExtra(Intent.EXTRA_TITLE,"WhistleLab_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date())+(zip?".zip":".txt"));try{startActivityForResult(i,81);}catch(Exception e){pendingExport=null;Toast.makeText(this,"No document picker available",Toast.LENGTH_LONG).show();}}
+ @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(pendingExport!=null){b.putBoolean("exportPending",true);b.putBoolean("exportZip",pendingZip);}}
+ @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req!=81)return;final String snapshot=pendingExport;final boolean zip=pendingZip;pendingExport=null;if(result!=RESULT_OK||data==null||data.getData()==null||snapshot==null)return;final android.net.Uri uri=data.getData();new Thread(()->{
+ String message;try(java.io.OutputStream os=getContentResolver().openOutputStream(uri,"w")){
+ if(os==null)throw new java.io.IOException("Cannot open destination");
+ if(!zip){os.write(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));message="Full report saved";}
+ else{int included=0,missing=0;try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(os)){
+  zipText(z,"report_full.txt",snapshot);
+  zipText(z,"report_compact.txt",reportHeader()+ReportExport.compactAll(snapshot));
+  StringBuilder manifest=new StringBuilder("WAV files referenced by exported reports:\n");
+  for(String name:ReportExport.wavNames(snapshot)){java.io.File dir=getExternalFilesDir(null);java.io.File f=dir==null?null:new java.io.File(dir,name);if(f==null||!f.isFile())f=new java.io.File(getFilesDir(),name);
+   if(!f.isFile()){missing++;manifest.append("MISSING ").append(name).append('\n');continue;}
+   z.putNextEntry(new java.util.zip.ZipEntry("audio/"+name));try(java.io.InputStream in=new java.io.FileInputStream(f)){byte[] buf=new byte[32768];int n;while((n=in.read(buf))!=-1)z.write(buf,0,n);}z.closeEntry();included++;manifest.append("INCLUDED ").append(name).append('\n');
+  }zipText(z,"audio_manifest.txt",manifest.toString());}
+  message="ZIP saved: "+included+" WAVs, "+missing+" missing";
+ }
+ }catch(Exception e){message="Export failed: "+e.getMessage();}final String msg=message;runOnUiThread(()->Toast.makeText(this,msg,Toast.LENGTH_LONG).show());
+ }).start();}
+ void zipText(java.util.zip.ZipOutputStream z,String name,String value)throws java.io.IOException{z.putNextEntry(new java.util.zip.ZipEntry(name));z.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();}
 }

@@ -1,2 +1,2 @@
-# Whistle Lab V2
-One guided 30-second exercise per whistle (adjustable 3/5/8 second breaks). Continuous PCM capture, broad spectral analysis, phase summaries and CSV timeline. WAVs saved in app-specific external files when available. Copy or share report from app. Existing V1 reports preserved. Relative levels, not calibrated pressure. Build with Gradle assembleDebug or GitHub Actions.
+# Whistle Lab V2.1
+Guided whistle exercise with adjustable breath breaks and continuous PCM capture. Reports are saved locally. Export menu offers compact reports for all or one serial, full individual reports, TXT document export, and diagnostic ZIP containing full and compact reports plus referenced WAV files. Existing V1/V2 reports and WAVs are preserved when installing an update signed with the same key. Android document picker lets you save to Downloads or another location. Build using Gradle assembleDebug or GitHub Actions.
